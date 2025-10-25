@@ -1,0 +1,27 @@
+[package]
+name = "wayfire-mcp-server"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "wayfire-mcp"
+path = "src/main.rs"
+
+[[bin]]
+name = "wayfire-orchestrator"
+path = "src/orchestrator.rs"
+
+[dependencies]
+# MCP protocol
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["full"] }
+
+# D-Bus for agent communication
+zbus = { version = "4", default-features = false, features = ["tokio"] }
+
+# UUID generation for agent IDs
+uuid = { version = "1.6", features = ["v4"] }
+
+[workspace]
+members = []
