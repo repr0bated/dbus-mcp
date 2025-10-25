@@ -11,6 +11,10 @@ path = "src/main.rs"
 name = "wayfire-orchestrator"
 path = "src/orchestrator.rs"
 
+[[bin]]
+name = "wayfire-web"
+path = "src/web_main.rs"
+
 [dependencies]
 # MCP protocol
 serde = { version = "1.0", features = ["derive"] }
@@ -22,6 +26,10 @@ zbus = { version = "4", default-features = false, features = ["tokio"] }
 
 # UUID generation for agent IDs
 uuid = { version = "1.6", features = ["v4"] }
+
+# Web interface
+axum = { version = "0.7", features = ["ws"] }
+tower-http = { version = "0.5", features = ["fs", "cors"] }
 
 [workspace]
 members = []

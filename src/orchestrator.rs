@@ -115,7 +115,7 @@ impl Orchestrator {
 
     /// Broadcast signal when task completes
     #[dbus_interface(signal)]
-    async fn task_completed(ctx: &SignalContext<'_>, agent_id: String, result: String) -> zbus::Result<()>;
+    async fn task_completed(signal_ctx: &SignalContext<'_>, agent_id: String, result: String) -> zbus::Result<()>;
 }
 
 #[tokio::main]

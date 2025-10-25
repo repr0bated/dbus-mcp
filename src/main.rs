@@ -27,23 +27,11 @@ struct McpError {
     message: String,
 }
 
-struct McpServer {
-    orchestrator: Option<zbus::Proxy<'static>>,
-}
+struct McpServer {}
 
 impl McpServer {
     async fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let connection = Connection::session().await?;
-
-        let orchestrator = zbus::ProxyBuilder::new(&connection)
-            .destination("org.wayfire.Orchestrator")?
-            .path("/org/wayfire/Orchestrator")?
-            .interface("org.wayfire.Orchestrator")?
-            .build()
-            .await
-            .ok();
-
-        Ok(Self { orchestrator })
+        Ok(Self {})
     }
 
     async fn handle_request(&self, request: McpRequest) -> McpResponse {
@@ -321,78 +309,34 @@ impl McpServer {
     }
 
     async fn tool_spawn_agent(&self, id: Option<Value>, args: &Value) -> McpResponse {
-        let agent_type = args["agent_type"].as_str().unwrap_or("");
+        let _agent_type = args["agent_type"].as_str().unwrap_or("");
 
-        if let Some(ref orch) = self.orchestrator {
-            match orch.call_method("SpawnAgent", &(agent_type,)).await {
-                Ok(agent_id) => McpResponse {
-                    jsonrpc: "2.0".to_string(),
-                    id,
-                    result: Some(json!({
-                        "content": [{
-                            "type": "text",
-                            "text": format!("Spawned agent: {:?}", agent_id)
-                        }]
-                    })),
-                    error: None,
-                },
-                Err(e) => McpResponse {
-                    jsonrpc: "2.0".to_string(),
-                    id,
-                    result: None,
-                    error: Some(McpError {
-                        code: -32603,
-                        message: format!("Failed to spawn agent: {}", e),
-                    }),
-                },
-            }
-        } else {
-            McpResponse {
-                jsonrpc: "2.0".to_string(),
-                id,
-                result: None,
-                error: Some(McpError {
-                    code: -32603,
-                    message: "Orchestrator not available".to_string(),
-                }),
-            }
+        // TODO: Connect to orchestrator when implemented
+        McpResponse {
+            jsonrpc: "2.0".to_string(),
+            id,
+            result: Some(json!({
+                "content": [{
+                    "type": "text",
+                    "text": "Agent spawning not yet implemented (orchestrator not running)"
+                }]
+            })),
+            error: None,
         }
     }
 
     async fn tool_list_agents(&self, id: Option<Value>) -> McpResponse {
-        if let Some(ref orch) = self.orchestrator {
-            match orch.call_method::<Vec<String>>("ListAgents", &()).await {
-                Ok(agents) => McpResponse {
-                    jsonrpc: "2.0".to_string(),
-                    id,
-                    result: Some(json!({
-                        "content": [{
-                            "type": "text",
-                            "text": format!("Active agents:\n{}", agents.join("\n"))
-                        }]
-                    })),
-                    error: None,
-                },
-                Err(e) => McpResponse {
-                    jsonrpc: "2.0".to_string(),
-                    id,
-                    result: None,
-                    error: Some(McpError {
-                        code: -32603,
-                        message: format!("Failed to list agents: {}", e),
-                    }),
-                },
-            }
-        } else {
-            McpResponse {
-                jsonrpc: "2.0".to_string(),
-                id,
-                result: None,
-                error: Some(McpError {
-                    code: -32603,
-                    message: "Orchestrator not available".to_string(),
-                }),
-            }
+        // TODO: Connect to orchestrator when implemented
+        McpResponse {
+            jsonrpc: "2.0".to_string(),
+            id,
+            result: Some(json!({
+                "content": [{
+                    "type": "text",
+                    "text": "No agents running (orchestrator not yet implemented)"
+                }]
+            })),
+            error: None,
         }
     }
 
