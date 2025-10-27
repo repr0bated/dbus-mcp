@@ -1,465 +1,254 @@
 # D-Bus MCP - Universal Linux System Automation
 
+[![CI](https://github.com/yourusername/dbus-mcp/workflows/CI/badge.svg)](https://github.com/yourusername/dbus-mcp/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Rust](https://img.shields.io/badge/rust-1.70+-orange.svg)](https://www.rust-lang.org)
+
 A Model Context Protocol (MCP) server with automatic D-Bus service discovery and universal tool introspection. Exposes 100+ tools from any D-Bus service on Linux systems with zero configuration required.
 
-## Overview
+## 🚀 Features
 
-This MCP server can run anywhere (desktop, server, cloud) and provides AI assistants with the ability to:
-- Execute shell commands (with background task support)
-- Manage systemd services
-- Interact with D-Bus services
-- Spawn and manage persistent agents
-- Orchestrate complex multi-step workflows
+- **🔍 Automatic Discovery** - Finds all D-Bus services and exposes them as MCP tools
+- **🛠️ Universal Bridge** - Any D-Bus service becomes MCP-accessible instantly
+- **📊 100+ Tools** - Auto-discovered from systemd, NetworkManager, and custom services
+- **🎯 Smart Organization** - Services grouped by category (system, network, automation)
+- **⚡ Zero Configuration** - New D-Bus services work without code changes
+- **🤖 AI-Ready** - Perfect context for AI assistants to understand tool relationships
 
-**The key innovation**: D-Bus orchestration allows agents to run in separate processes, crash independently, and be monitored/controlled by standard Linux tools (`busctl`, `d-feet`).
+## 📋 Quick Start
 
-## Architecture
-
-```
-┌─────────────────────────────────────────────────────┐
-│  MCP Clients (Claude Code, Cursor, etc.)           │
-└──────────────────┬──────────────────────────────────┘
-                   │ stdio / JSON-RPC
-┌──────────────────▼──────────────────────────────────┐
-│  dbus-mcp (MCP Server)                              │
-│  - Exposes 6 tools to AI assistants                │
-│  - Handles immediate execution                      │
-└──────────────────┬──────────────────────────────────┘
-                   │ D-Bus IPC
-┌──────────────────▼──────────────────────────────────┐
-│  dbus-orchestrator (D-Bus Service)                  │
-│  Service: org.dbusmcp.Orchestrator                  │
-│  - Spawns agents on demand                          │
-│  - Routes tasks to agents                           │
-│  - Aggregates results                               │
-└────┬──────────┬──────────┬──────────┬───────────────┘
-     │          │          │          │
-     │ D-Bus    │ D-Bus    │ D-Bus    │ D-Bus
-     │          │          │          │
-┌────▼────┐ ┌──▼──────┐ ┌─▼──────┐ ┌▼────────┐
-│Executor │ │ Systemd │ │  File  │ │ Monitor │
-│ Agent   │ │ Agent   │ │ Agent  │ │  Agent  │
-└─────────┘ └─────────┘ └────────┘ └─────────┘
-```
-
-## Components
-
-### 1. MCP Server (`dbus-mcp`)
-- **Role**: Stdio-based MCP protocol handler
-- **Location**: Runs where Claude Code/Cursor can spawn it
-- **Purpose**: Exposes tools to AI, routes requests
-
-### 2. D-Bus Orchestrator (`dbus-orchestrator`)
-- **Role**: Central coordinator for agent lifecycle
-- **D-Bus Service**: `org.dbusmcp.Orchestrator`
-- **Purpose**: Spawn agents, route tasks, aggregate results
-
-### 3. Agents (e.g., `dbus-agent-executor`)
-- **Role**: Execute specific types of tasks
-- **D-Bus Services**: `org.dbusmcp.Agent.Executor.*`
-- **Purpose**: Isolated execution, prevent crashes from affecting server
-
-### 4. Web Interface (`dbus-mcp-web`) - Optional
-- **Role**: HTTP/WebSocket dashboard
-- **Port**: 8080
-- **Purpose**: Monitor agents, test tools, visualize activity
-
-## MCP Tools
-
-### 1. `execute_command`
-Execute shell commands directly or in background via agents.
-
-```json
-{
-  "name": "execute_command",
-  "arguments": {
-    "command": "ls -la /tmp",
-    "background": false,
-    "timeout": 30
-  }
-}
-```
-
-**Background mode**: Spawns an executor agent for long-running tasks.
-
-### 2. `manage_systemd_service`
-Control systemd services.
-
-```json
-{
-  "name": "manage_systemd_service",
-  "arguments": {
-    "service": "nginx",
-    "action": "status"
-  }
-}
-```
-
-**Actions**: `start`, `stop`, `restart`, `status`, `enable`, `disable`
-
-### 3. `query_dbus_service`
-Query or introspect D-Bus services.
-
-```json
-{
-  "name": "query_dbus_service",
-  "arguments": {
-    "service": "org.freedesktop.NetworkManager"
-  }
-}
-```
-
-### 4. `spawn_agent`
-Manually spawn a background agent.
-
-```json
-{
-  "name": "spawn_agent",
-  "arguments": {
-    "agent_type": "executor"
-  }
-}
-```
-
-**Agent types**: `executor`, `systemd`, `file`, `monitor`, `network`
-
-### 5. `list_agents`
-List all active agents.
-
-```json
-{
-  "name": "list_agents",
-  "arguments": {}
-}
-```
-
-### 6. `dbus_introspect`
-Introspect D-Bus services using `busctl`.
-
-```json
-{
-  "name": "dbus_introspect",
-  "arguments": {
-    "service": "org.freedesktop.systemd1"
-  }
-}
-```
-
-## Installation
-
-### Build from Source
+### One-Command Setup
 
 ```bash
-# Clone repository
-cd /git/wayfire-mcp-server  # (rename pending)
+# Clone and run the installer
+git clone https://github.com/yourusername/dbus-mcp.git
+cd dbus-mcp
+./install-mcp-configs.sh
+```
 
-# Build all binaries
+The installer will:
+- Build all components
+- Discover D-Bus services
+- Generate MCP configurations
+- Configure your MCP client (Claude Code/Cursor)
+- Show you what's available
+
+### Manual Setup
+
+```bash
+# Build the project
 cargo build --release
 
-# Binaries will be in target/release/:
-# - dbus-mcp (MCP server)
-# - dbus-orchestrator (orchestrator)
-# - dbus-mcp-web (web interface)
-# - dbus-agent-executor (executor agent)
+# Run discovery
+./target/release/dbus-mcp-discovery-enhanced
+
+# Install bridge system-wide
+sudo cp ./target/release/dbus-mcp-bridge /usr/local/bin/
+
+# Configure your MCP client with generated configs
+cp ~/.config/Claude/mcp-servers/*.json ~/.config/Claude/
 ```
 
-### Install System-Wide
+## 🏗️ Architecture
 
-```bash
-# Install binaries
-sudo cp target/release/dbus-mcp /usr/local/bin/
-sudo cp target/release/dbus-orchestrator /usr/local/bin/
-sudo cp target/release/dbus-agent-executor /usr/local/bin/
-sudo cp target/release/dbus-mcp-web /usr/local/bin/
-
-# Make executable
-sudo chmod +x /usr/local/bin/dbus-*
+```
+┌─────────────────────────────────────┐
+│  MCP Clients (Claude/Cursor)        │
+│  See multiple organized servers:     │
+│  • systemd (50 tools)                │
+│  • orchestrator (10 tools)           │  
+│  • executor-agent (8 tools)          │
+│  • file-agent (8 tools)              │
+│  • monitor-agent (8 tools)           │
+│  • network-agent (8 tools)           │
+│  • systemd-agent (8 tools)           │
+└──────────────┬──────────────────────┘
+               │
+               │ MCP Protocol (stdio)
+               │
+┌──────────────▼──────────────────────┐
+│  MCP Bridge Instances                │
+│  (One per D-Bus service)             │
+│  • Dynamic tool generation           │
+│  • Automatic schema creation         │
+│  • Type conversion                   │
+└──────────────┬──────────────────────┘
+               │
+               │ D-Bus
+               │
+┌──────────────▼──────────────────────┐
+│  D-Bus Services                     │
+│  • org.freedesktop.systemd1         │
+│  • org.dbusmcp.Orchestrator         │
+│  • org.dbusmcp.Agent.*              │
+│  • Any future service (auto-works!)  │
+└─────────────────────────────────────┘
 ```
 
-## Usage
+## 🛠️ Available Tools
 
-### 1. Start the Orchestrator
+### System Management (systemd)
+- `start_unit` - Start systemd services
+- `stop_unit` - Stop systemd services
+- `restart_unit` - Restart systemd services
+- `get_unit_status` - Check service status
+- `list_units` - List all services
+- *...and 45+ more systemd tools*
 
-The orchestrator must be running before the MCP server can spawn agents.
+### Automation Orchestrator
+- `spawn_agent` - Create new automation agents
+- `send_task` - Send tasks to agents
+- `list_agents` - View active agents
+- `get_agent_status` - Check agent health
 
-```bash
-# Terminal 1: Start orchestrator
-dbus-orchestrator
+### Specialized Agents
+- **Executor Agents** - Shell command execution
+- **File Agents** - File system operations
+- **Monitor Agents** - System monitoring
+- **Network Agents** - Network management
+- **Systemd Agents** - Service management
 
-# Output:
-# Starting Wayfire D-Bus Orchestrator...
-# Orchestrator ready on D-Bus: org.dbusmcp.Orchestrator
-# Listening for agent spawn requests...
+## 📖 Documentation
+
+- **[INTROSPECTION_GUIDE.md](INTROSPECTION_GUIDE.md)** - Complete technical guide
+- **[NEXT_STEPS.md](NEXT_STEPS.md)** - Development roadmap
+- **[OPUS-REVIEW.md](OPUS-REVIEW.md)** - Project review and achievements
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** - How to contribute
+
+## 🔧 Configuration
+
+### Discovery Configuration
+
+Edit `discovery_config.toml` to customize which services to expose:
+
+```toml
+[services."org.freedesktop.systemd1"]
+enabled = true
+format = "xml"
+
+[services."org.freedesktop.NetworkManager"]
+enabled = true
+format = "xml"
+
+[services."org.dbusmcp.*"]
+enabled = true
+format = "xml"
 ```
 
-### 2. Configure Claude Code / Cursor
-
-Add to your MCP settings file:
+### MCP Client Configuration
 
 **Claude Code** (`~/.config/Claude/claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "dbus-automation": {
-      "command": "/usr/local/bin/dbus-mcp"
+    "systemd1": {
+      "command": "dbus-mcp-bridge",
+      "args": ["--service", "org.freedesktop.systemd1"]
+    },
+    "orchestrator": {
+      "command": "dbus-mcp-bridge", 
+      "args": ["--service", "org.dbusmcp.Orchestrator"]
     }
   }
 }
 ```
 
-**Cursor** (similar location):
+**Cursor** (similar configuration):
 ```json
 {
   "mcp": {
     "servers": {
-      "dbus-automation": {
-        "command": "/usr/local/bin/dbus-mcp"
+      "systemd1": {
+        "command": "dbus-mcp-bridge",
+        "args": ["--service", "org.freedesktop.systemd1"]
       }
     }
   }
 }
 ```
 
-### 3. (Optional) Start Web Interface
+## 🧪 Testing
 
 ```bash
-# Terminal 2: Start web dashboard
-dbus-mcp-web
+# Run all tests
+cargo test
 
-# Open browser to http://localhost:8080
-```
+# Test discovery
+./test_discovery.sh
 
-## Usage Examples
+# Test individual bridge
+echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | \
+  ./target/release/dbus-mcp-bridge --service org.freedesktop.systemd1
 
-### Example 1: Check System Status
-
-```
-User: "Check if nginx is running"
-
-Claude: [Calls manage_systemd_service]
-→ Arguments: {"service": "nginx", "action": "status"}
-→ Result: "● nginx.service - A high performance web server..."
-```
-
-### Example 2: Background Task
-
-```
-User: "Run a long backup script in the background"
-
-Claude: [Calls execute_command with background: true]
-→ Spawns executor agent
-→ Agent runs: /usr/local/bin/backup.sh
-→ Returns: "Background task started on agent executor-a3f4b2c1"
-```
-
-### Example 3: D-Bus Introspection
-
-```
-User: "What D-Bus services are available for NetworkManager?"
-
-Claude: [Calls dbus_introspect]
-→ Arguments: {"service": "org.freedesktop.NetworkManager"}
-→ Returns: Full D-Bus XML interface
-```
-
-## D-Bus Interface
-
-### Orchestrator Interface
-
-**Service**: `org.dbusmcp.Orchestrator`
-**Path**: `/org/dbusmcp/Orchestrator`
-
-**Methods**:
-- `SpawnAgent(agent_type: String) → agent_id: String`
-- `SendTask(agent_id: String, task_json: String) → result: String`
-- `GetAgentStatus(agent_id: String) → status: String`
-- `ListAgents() → agents: Vec<String>`
-
-**Signals**:
-- `TaskCompleted(agent_id: String, result: String)`
-
-### Agent Interface (Executor Example)
-
-**Service**: `org.dbusmcp.Agent.Executor.<agent_id>`
-**Path**: `/org/dbusmcp/Agent/Executor/<agent_id>`
-
-**Methods**:
-- `Execute(task_json: String) → result: String`
-- `GetStatus() → status: String`
-
-**Signals**:
-- `TaskCompleted(result: String)`
-
-## Testing
-
-### Quick System Test
-
-Run the automated test suite:
-
-```bash
+# Test system integration
 ./test_system.sh
 ```
 
-This test:
-1. Builds all binaries
-2. Starts the orchestrator
-3. Tests MCP protocol initialization
-4. Tests direct command execution
-5. Tests background task execution via agents
-6. Verifies D-Bus service registration
+## 🚀 Usage Examples
 
-### Web Interface Test
-
-Start the web dashboard:
-
+### Start a Service
 ```bash
-./test_web.sh
+# Via MCP client, call systemd1.start_unit
+{
+  "name": "start_unit",
+  "arguments": {
+    "name": "nginx.service",
+    "mode": "replace"
+  }
+}
 ```
 
-Then open http://127.0.0.1:8080 in your browser to:
-- View real-time server status
-- Spawn and monitor agents
-- See activity logs
-- Test tool execution
-
-### Manual Testing
-
+### Execute Commands
 ```bash
-# Terminal 1: Start orchestrator
-./target/debug/dbus-orchestrator
-
-# Terminal 2: Test MCP server
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | ./target/debug/dbus-mcp
-
-# Test command execution
-echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo test"}}}' | ./target/debug/dbus-mcp
-
-# Test background execution
-echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"sleep 5 && echo done","background":true}}}' | ./target/debug/dbus-mcp
-
-# Monitor D-Bus
-busctl --user list | grep dbusmcp
+# Via MCP client, call executor agent
+{
+  "name": "execute",
+  "arguments": {
+    "command": "ls -la /tmp",
+    "background": false
+  }
+}
 ```
 
-## Development
-
-### Monitor D-Bus Traffic
-
+### Monitor System
 ```bash
-# List all D-Bus services
-busctl list | grep dbusmcp
-
-# Monitor orchestrator
-busctl monitor org.dbusmcp.Orchestrator
-
-# Call method directly
-busctl call org.dbusmcp.Orchestrator \
-  /org/dbusmcp/Orchestrator \
-  org.dbusmcp.Orchestrator \
-  ListAgents
-
-# Introspect orchestrator
-busctl introspect org.dbusmcp.Orchestrator \
-  /org/dbusmcp/Orchestrator
+# Via MCP client, call monitor agent
+{
+  "name": "get_system_info",
+  "arguments": {}
+}
 ```
 
-### Test MCP Server Manually
+## 🤝 Contributing
 
-```bash
-# Start MCP server (reads JSON-RPC from stdin)
-dbus-mcp
+We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
-# Send initialize request
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | dbus-mcp
-
-# List tools
-echo '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | dbus-mcp
-
-# Call execute_command tool
-echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo hello"}}}' | dbus-mcp
-```
-
-### Build and Run Development Mode
-
-```bash
-# Build in dev mode (faster compile, debug symbols)
-cargo build
-
-# Run orchestrator
-./target/debug/dbus-orchestrator
-
-# Run MCP server
-./target/debug/dbus-mcp
-
-# Run web interface
-./target/debug/dbus-mcp-web
-```
-
-## Why D-Bus?
-
-**Advantages**:
-1. **Native Linux Integration**: Already used by systemd, NetworkManager, desktop environments
-2. **Process Isolation**: Agents crash independently without affecting the MCP server
-3. **Service Discovery**: Agents auto-register; orchestrator finds them by name
-4. **Standard Tools**: Use `busctl`, `d-feet`, `dbus-monitor` to inspect
-5. **Security**: D-Bus policies control which processes can communicate
-6. **Asynchronous**: Non-blocking task execution with signals
-7. **Observable**: External tools can subscribe to agent signals
-
-**Use Cases**:
-- **Desktop**: Control window managers, desktop environments
-- **Server**: Manage systemd services, monitor system health
-- **Cloud**: Orchestrate containers, coordinate distributed tasks
-- **IoT**: Communicate with hardware services via D-Bus
-
-## Project Status
-
-**Current State**: ~80% complete
-
-**Working**:
-- ✅ MCP server with 6 tools
-- ✅ D-Bus orchestrator with agent spawning
-- ✅ Executor agent (command execution)
-- ✅ **Agent task routing via D-Bus** (NEW!)
-- ✅ **End-to-end background task execution** (NEW!)
-- ✅ Web interface with real-time dashboard
-- ✅ Direct command execution
-- ✅ systemd service management
-- ✅ D-Bus introspection
-- ✅ Auto-discovery of agent binaries (dev/release/installed)
-- ✅ WebSocket events for dashboard updates
-- ✅ API endpoints for agent management
-
-**Pending**:
-- ⏳ Additional agents (systemd, file, monitor, network)
-- ⏳ Progress streaming from agents via D-Bus signals
-- ⏳ Agent health monitoring
-- ⏳ Persistent agent pools
-- ⏳ Distribution packaging (AUR, cargo, VS Code marketplace)
-
-## Future Enhancements
-
-- [ ] **More Agents**: systemd, file, monitor, network agents
-- [ ] **Task Routing**: Orchestrator actually sends tasks to agents (currently mock)
-- [ ] **Progress Streaming**: Real-time progress signals from agents
-- [ ] **Agent Pooling**: Keep agents alive for faster response
-- [ ] **Load Balancing**: Distribute tasks across multiple agent instances
-- [ ] **Remote Agents**: Agents over network D-Bus
-- [ ] **Health Monitoring**: Auto-restart crashed agents
-- [ ] **Distribution**: AUR, cargo, VS Code marketplace
-- [ ] **Plugin System**: Dynamic agent loading
-
-## License
-
-MIT
-
-## Contributing
-
-This is an experimental project demonstrating D-Bus-orchestrated MCP servers. Contributions welcome!
-
-**Key Areas**:
-- Implementing additional agents
-- Completing orchestrator → agent task routing
-- Adding progress streaming
-- Testing with different MCP clients
+### Areas for Contribution
+- New D-Bus agents for specialized tasks
+- Client configuration examples
 - Documentation improvements
+- Performance optimizations
+- Additional discovery patterns
+
+## 📄 License
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## 🙏 Acknowledgments
+
+- Built with [Rust](https://www.rust-lang.org/) and [zbus](https://github.com/dbus2/zbus-rs)
+- Inspired by the [Model Context Protocol](https://modelcontextprotocol.io/)
+- Leverages the power of [D-Bus](https://www.freedesktop.org/wiki/Software/dbus/) for system integration
+
+## 📊 Project Status
+
+- ✅ **Core Discovery** - Automatic D-Bus service discovery
+- ✅ **Universal Bridge** - Any service becomes MCP-accessible
+- ✅ **100+ Tools** - Auto-discovered and working
+- ✅ **Client Integration** - Works with Claude Code and Cursor
+- ✅ **Documentation** - Comprehensive guides and examples
+- 🔄 **Active Development** - New features and improvements ongoing
+
+---
+
+**Transform any Linux system into an AI-controllable automation platform with zero configuration!**

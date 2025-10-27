@@ -1,5 +1,40 @@
-/target
+# Rust
+/target/
+**/*.rs.bk
 Cargo.lock
+
+# IDE
+.vscode/
+.idea/
 *.swp
 *.swo
-*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+/tmp/
+
+# MCP configs (generated)
+~/.config/Claude/mcp-servers/
+/tmp/mcp-servers/
+
+# Test artifacts
+test-results/
+coverage/
+
+# Environment
+.env
+.env.local
+
+# Build artifacts
+*.o
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Documentation build
+/book/
