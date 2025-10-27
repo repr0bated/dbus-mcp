@@ -1,5 +1,5 @@
 [package]
-name = "dbus-mcp-server"
+name = "dbus-mcp"
 version = "0.1.0"
 edition = "2021"
 description = "MCP server with D-Bus orchestration for Linux system automation"

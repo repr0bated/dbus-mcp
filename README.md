@@ -1,6 +1,6 @@
-# D-Bus MCP Server - General Purpose Linux Automation
+# D-Bus MCP - Universal Linux System Automation
 
-A Model Context Protocol (MCP) server with D-Bus orchestration for general-purpose Linux system automation. The innovation is the D-Bus-based agent architecture that enables distributed, isolated task execution.
+A Model Context Protocol (MCP) server with automatic D-Bus service discovery and universal tool introspection. Exposes 100+ tools from any D-Bus service on Linux systems with zero configuration required.
 
 ## Overview
 
