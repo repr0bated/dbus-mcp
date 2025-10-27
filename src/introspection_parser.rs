@@ -188,12 +188,96 @@ impl IntrospectionParser {
         use serde_json::json;
 
         match sig {
-            "s" | "o" => json!({"type": "string"}),
-            "i" | "u" | "x" | "t" => json!({"type": "number"}),
-            "d" => json!({"type": "number"}),
-            "b" => json!({"type": "boolean"}),
-            "as" => json!({"type": "array", "items": {"type": "string"}}),
-            _ => json!({"type": "string"}), // Default to string
+            // Basic types
+            "s" => json!({"type": "string", "description": "String value"}),
+            "o" => json!({"type": "string", "description": "D-Bus object path"}),
+            "g" => json!({"type": "string", "description": "D-Bus signature"}),
+            "y" => json!({"type": "integer", "minimum": 0, "maximum": 255, "description": "Byte (0-255)"}),
+            "b" => json!({"type": "boolean", "description": "Boolean value"}),
+            "n" => json!({"type": "integer", "minimum": -32768, "maximum": 32767}),
+            "q" => json!({"type": "integer", "minimum": 0, "maximum": 65535}),
+            "i" => json!({"type": "integer", "description": "32-bit signed integer"}),
+            "u" => json!({"type": "integer", "minimum": 0, "description": "32-bit unsigned integer"}),
+            "x" => json!({"type": "integer", "description": "64-bit signed integer"}),
+            "t" => json!({"type": "integer", "minimum": 0, "description": "64-bit unsigned integer"}),
+            "d" => json!({"type": "number", "description": "Double precision float"}),
+            "h" => json!({"type": "integer", "description": "File descriptor handle"}),
+            
+            // Array types
+            "as" => json!({
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Array of strings"
+            }),
+            "ai" => json!({
+                "type": "array",
+                "items": {"type": "integer"},
+                "description": "Array of integers"
+            }),
+            "ao" => json!({
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Array of object paths"
+            }),
+            "ay" => json!({
+                "type": "string",
+                "description": "Byte array (base64 encoded)"
+            }),
+            "au" => json!({
+                "type": "array",
+                "items": {"type": "integer", "minimum": 0},
+                "description": "Array of unsigned integers"
+            }),
+            
+            // Dictionary types
+            "a{sv}" => json!({
+                "type": "object",
+                "additionalProperties": true,
+                "description": "Dictionary with string keys and variant values"
+            }),
+            "a{ss}" => json!({
+                "type": "object",
+                "additionalProperties": {"type": "string"},
+                "description": "Dictionary with string keys and string values"
+            }),
+            "a{sa{sv}}" => json!({
+                "type": "object",
+                "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": true
+                },
+                "description": "Nested dictionary structure"
+            }),
+            
+            // Tuple/struct types
+            "(ss)" => json!({
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 2,
+                "maxItems": 2,
+                "description": "Tuple of two strings"
+            }),
+            
+            // Complex or unknown types default to structured input
+            _ if sig.starts_with("a{") => json!({
+                "type": "object",
+                "additionalProperties": true,
+                "description": format!("Dictionary type: {}", sig)
+            }),
+            _ if sig.starts_with("a") => json!({
+                "type": "array",
+                "description": format!("Array type: {}", sig)
+            }),
+            _ if sig.starts_with("(") => json!({
+                "type": "array",
+                "description": format!("Tuple/struct type: {}", sig)
+            }),
+            
+            // Fallback
+            _ => json!({
+                "type": "string",
+                "description": format!("D-Bus type: {} (provide as JSON string)", sig)
+            })
         }
     }
 }

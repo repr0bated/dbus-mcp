@@ -121,23 +121,44 @@ impl EnhancedDiscovery {
         
         let mut entries = Vec::new();
         
-        // Get all D-Bus services
-        let proxy = zbus::fdo::DBusProxy::new(&self.connection).await?;
+        // Scan both session and system buses
+        println!("📡 Scanning Session Bus...");
+        let session_entries = self.scan_bus("session").await?;
+        entries.extend(session_entries);
+        
+        println!("\n📡 Scanning System Bus...");
+        let system_entries = self.scan_bus("system").await?;
+        entries.extend(system_entries);
+        
+        Ok(entries)
+    }
+    
+    async fn scan_bus(&self, bus_type: &str) -> Result<Vec<McpServerEntry>, Box<dyn std::error::Error>> {
+        // Connect to the appropriate bus
+        let connection = match bus_type {
+            "system" => Connection::system().await?,
+            _ => Connection::session().await?,
+        };
+        
+        // Get all D-Bus services on this bus
+        let proxy = zbus::fdo::DBusProxy::new(&connection).await?;
         let all_names = proxy.list_names().await?;
         
         // Convert OwnedBusName to String
         let all_names_str: Vec<String> = all_names.iter().map(|n| n.to_string()).collect();
         
+        let mut entries = Vec::new();
+        
         // Categorize and filter services
         for category in &self.config.categories {
-            println!("📂 Category: {} - {}", category.name, category.description);
+            println!("📂 Category: {} - {} [{}]", category.name, category.description, bus_type);
             
             for pattern in &category.services {
                 let matching_services = self.find_matching_services(&all_names_str, pattern);
                 
                 for service in matching_services {
                     if self.should_expose(&service) {
-                        match self.create_mcp_entry(&service, &category.name).await {
+                        match self.create_mcp_entry(&service, &category.name, bus_type).await {
                             Ok(entry) => {
                                 println!("  ✅ {} ({} tools)", entry.name, entry.tool_count);
                                 entries.push(entry);
@@ -149,7 +170,9 @@ impl EnhancedDiscovery {
                     }
                 }
             }
-            println!();
+            if !entries.is_empty() {
+                println!();
+            }
         }
         
         Ok(entries)
@@ -194,9 +217,14 @@ impl EnhancedDiscovery {
         &self,
         service: &str,
         category: &str,
+        bus_type: &str,
     ) -> Result<McpServerEntry, Box<dyn std::error::Error>> {
         // Introspect to get tool count
-        let tool_count = self.count_tools(service).await.unwrap_or(0);
+        let tool_count = self.count_tools(service, bus_type).await.unwrap_or(0);
+        
+        if tool_count == 0 {
+            return Err("No tools found".into());
+        }
         
         // Generate a friendly name
         let name = self.service_to_friendly_name(service);
@@ -204,16 +232,23 @@ impl EnhancedDiscovery {
         // Determine the bridge binary location
         let bridge_command = self.find_bridge_binary();
         
+        // Add bus type to args
+        let mut args = vec!["--service".to_string(), service.to_string()];
+        if bus_type == "system" {
+            args.push("--system".to_string());
+        }
+        
         let entry = McpServerEntry {
             name: name.clone(),
             command: bridge_command,
-            args: vec!["--service".to_string(), service.to_string()],
+            args,
             env: HashMap::from([
                 ("DBUS_SERVICE".to_string(), service.to_string()),
+                ("DBUS_BUS_TYPE".to_string(), bus_type.to_string()),
                 ("MCP_NAME".to_string(), name.clone()),
                 ("RUST_LOG".to_string(), "error".to_string()), // Reduce noise
             ]),
-            description: format!("{} service with {} available tools", service, tool_count),
+            description: format!("{} service ({} bus) with {} available tools", service, bus_type, tool_count),
             category: category.to_string(),
             tool_count,
         };
@@ -221,12 +256,20 @@ impl EnhancedDiscovery {
         Ok(entry)
     }
 
-    async fn count_tools(&self, service: &str) -> Result<usize, Box<dyn std::error::Error>> {
+    async fn count_tools(&self, service: &str, bus_type: &str) -> Result<usize, Box<dyn std::error::Error>> {
         // Quick introspection to count methods
         let path = format!("/{}", service.replace('.', "/"));
         
-        let output = std::process::Command::new("busctl")
-            .arg("--user")
+        let mut cmd = std::process::Command::new("busctl");
+        
+        // Add appropriate bus flag
+        if bus_type == "system" {
+            cmd.arg("--system");
+        } else {
+            cmd.arg("--user");
+        }
+        
+        let output = cmd
             .arg("introspect")
             .arg("--xml-interface")
             .arg(service)

@@ -39,11 +39,16 @@ struct DbusMcpBridge {
     methods: Vec<MethodInfo>,
     mcp_name: String,
     object_path: String,
+    use_system_bus: bool,
 }
 
 impl DbusMcpBridge {
-    async fn new(service_name: String) -> Result<Self, Box<dyn std::error::Error>> {
-        let connection = Connection::session().await?;
+    async fn new(service_name: String, use_system_bus: bool) -> Result<Self, Box<dyn std::error::Error>> {
+        let connection = if use_system_bus {
+            Connection::system().await?
+        } else {
+            Connection::session().await?
+        };
 
         // Determine the correct D-Bus path for introspection
         // Pattern: org.freedesktop.systemd1 -> /org/freedesktop/systemd1
@@ -53,11 +58,18 @@ impl DbusMcpBridge {
             "/".to_string()
         };
 
-        eprintln!("Introspecting {} at path {}", service_name, path);
+        eprintln!("Introspecting {} at path {} (bus: {})", 
+                 service_name, path, if use_system_bus { "system" } else { "session" });
 
         // Introspect using busctl command
-        let output = std::process::Command::new("busctl")
-            .arg("--user")
+        let mut cmd = std::process::Command::new("busctl");
+        if use_system_bus {
+            cmd.arg("--system");
+        } else {
+            cmd.arg("--user");
+        }
+        
+        let output = cmd
             .arg("introspect")
             .arg("--xml-interface")
             .arg(&service_name)
@@ -92,6 +104,7 @@ impl DbusMcpBridge {
             methods,
             mcp_name,
             object_path: path,
+            use_system_bus,
         })
     }
 
@@ -276,7 +289,12 @@ impl DbusMcpBridge {
         // Use busctl to call the method
         // busctl --user call <service> <path> <interface> <method> [signature] [args...]
         let mut cmd = std::process::Command::new("busctl");
-        cmd.arg("--user")
+        if self.use_system_bus {
+            cmd.arg("--system");
+        } else {
+            cmd.arg("--user");
+        }
+        cmd
            .arg("call")
            .arg(&self.service_name)
            .arg(&self.object_path);
@@ -366,18 +384,37 @@ impl DbusMcpBridge {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().collect();
 
-    // Get service name from args or env
-    let service_name = if args.len() > 2 && args[1] == "--service" {
-        args[2].clone()
-    } else {
-        std::env::var("DBUS_SERVICE").unwrap_or_else(|_| {
-            eprintln!("Usage: dbus-mcp-bridge --service <service-name>");
+    // Parse command line arguments
+    let mut service_name = String::new();
+    let mut use_system_bus = false;
+    
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--service" => {
+                if i + 1 < args.len() {
+                    service_name = args[i + 1].clone();
+                    i += 1;
+                }
+            },
+            "--system" => {
+                use_system_bus = true;
+            },
+            _ => {}
+        }
+        i += 1;
+    }
+    
+    // Fallback to env var if not provided via args
+    if service_name.is_empty() {
+        service_name = std::env::var("DBUS_SERVICE").unwrap_or_else(|_| {
+            eprintln!("Usage: dbus-mcp-bridge --service <service-name> [--system]");
             eprintln!("   or: DBUS_SERVICE=<name> dbus-mcp-bridge");
             std::process::exit(1);
-        })
-    };
+        });
+    }
 
-    let bridge = DbusMcpBridge::new(service_name).await?;
+    let bridge = DbusMcpBridge::new(service_name, use_system_bus).await?;
 
     eprintln!("D-Bus MCP Bridge ready (stdio mode)");
     eprintln!("Waiting for MCP requests...\n");
