@@ -1,5 +1,6 @@
 #!/bin/bash
 # Test script for D-Bus MCP Server system
+# Fish shell compatible version
 
 set -e
 
@@ -36,7 +37,9 @@ echo ""
 
 # Test MCP server with initialize
 echo -e "${BLUE}[3/5] Testing MCP initialize...${NC}"
-INIT_RESPONSE=$(echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | ./target/debug/dbus-mcp)
+# Create JSON request for fish compatibility
+INIT_REQUEST='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'
+INIT_RESPONSE=$(echo "$INIT_REQUEST" | ./target/debug/dbus-mcp)
 if echo "$INIT_RESPONSE" | grep -q "protocolVersion"; then
     echo -e "${GREEN}✓ MCP initialize successful${NC}"
     echo "Response: $INIT_RESPONSE" | head -c 100
@@ -49,7 +52,9 @@ echo ""
 
 # Test tool execution - direct command
 echo -e "${BLUE}[4/5] Testing direct command execution...${NC}"
-CMD_RESPONSE=$(echo '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Hello from MCP!"}}}' | ./target/debug/dbus-mcp)
+# Create JSON request for fish compatibility
+CMD_REQUEST='{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Hello from MCP!"}}}'
+CMD_RESPONSE=$(echo "$CMD_REQUEST" | ./target/debug/dbus-mcp)
 if echo "$CMD_RESPONSE" | grep -q "Hello from MCP"; then
     echo -e "${GREEN}✓ Direct command execution successful${NC}"
     echo "$CMD_RESPONSE" | grep -o '"text":"[^"]*"' | head -1
@@ -61,7 +66,9 @@ echo ""
 
 # Test background task execution via agent
 echo -e "${BLUE}[5/5] Testing background task execution via agent...${NC}"
-BG_RESPONSE=$(echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Background task!","background":true}}}' | ./target/debug/dbus-mcp)
+# Create JSON request for fish compatibility
+BG_REQUEST='{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Background task!","background":true}}}'
+BG_RESPONSE=$(echo "$BG_REQUEST" | ./target/debug/dbus-mcp)
 if echo "$BG_RESPONSE" | grep -q "Background task started"; then
     echo -e "${GREEN}✓ Background task execution successful${NC}"
     echo "$BG_RESPONSE" | grep -o '"text":"[^"]*"' | head -1

@@ -1,5 +1,6 @@
 #!/bin/bash
 # Advanced test showing all features
+# Fish shell compatible version
 
 set -e
 
@@ -29,7 +30,9 @@ echo ""
 # Test 2: Spawn multiple agents
 echo -e "${BLUE}[3] Spawning 3 executor agents...${NC}"
 for i in {1..3}; do
-    RESPONSE=$(echo "{\"jsonrpc\":\"2.0\",\"id\":$i,\"method\":\"tools/call\",\"params\":{\"name\":\"spawn_agent\",\"arguments\":{\"agent_type\":\"executor\"}}}" | ./target/debug/dbus-mcp 2>/dev/null)
+    # Create JSON request for fish compatibility
+    SPAWN_REQUEST="{\"jsonrpc\":\"2.0\",\"id\":$i,\"method\":\"tools/call\",\"params\":{\"name\":\"spawn_agent\",\"arguments\":{\"agent_type\":\"executor\"}}}"
+    RESPONSE=$(echo "$SPAWN_REQUEST" | ./target/debug/dbus-mcp 2>/dev/null)
     AGENT_ID=$(echo "$RESPONSE" | grep -o 'executor-[a-f0-9]*' | head -1)
     echo "  Agent $i: $AGENT_ID"
 done
@@ -46,9 +49,13 @@ echo ""
 
 # Test 4: Execute background tasks
 echo -e "${BLUE}[5] Running 2 background tasks...${NC}"
-TASK1=$(echo '{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Task 1; sleep 1; echo Done 1","background":true}}}' | ./target/debug/dbus-mcp 2>/dev/null)
+# Create JSON requests for fish compatibility
+TASK1_REQUEST='{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Task 1; sleep 1; echo Done 1","background":true}}}'
+TASK1=$(echo "$TASK1_REQUEST" | ./target/debug/dbus-mcp 2>/dev/null)
 echo "  Task 1: $(echo "$TASK1" | grep -o 'executor-[a-f0-9]*' | head -1)"
-TASK2=$(echo '{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Task 2; sleep 1; echo Done 2","background":true}}}' | ./target/debug/dbus-mcp 2>/dev/null)
+
+TASK2_REQUEST='{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"echo Task 2; sleep 1; echo Done 2","background":true}}}'
+TASK2=$(echo "$TASK2_REQUEST" | ./target/debug/dbus-mcp 2>/dev/null)
 echo "  Task 2: $(echo "$TASK2" | grep -o 'executor-[a-f0-9]*' | head -1)"
 sleep 2
 echo -e "${GREEN}✓ Background tasks completed${NC}"
@@ -62,7 +69,9 @@ echo ""
 
 # Test 6: systemd tool (if available)
 echo -e "${BLUE}[7] Testing systemd service tool...${NC}"
-SYSTEMD=$(echo '{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"manage_systemd_service","arguments":{"service":"dbus","action":"status"}}}' | ./target/debug/dbus-mcp 2>/dev/null)
+# Create JSON request for fish compatibility
+SYSTEMD_REQUEST='{"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"manage_systemd_service","arguments":{"service":"dbus","action":"status"}}}'
+SYSTEMD=$(echo "$SYSTEMD_REQUEST" | ./target/debug/dbus-mcp 2>/dev/null)
 if echo "$SYSTEMD" | grep -q "active"; then
     echo -e "${GREEN}✓ systemd service check works${NC}"
 else
