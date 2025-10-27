@@ -2,7 +2,7 @@
 /target/
 **/*.rs.bk
 Cargo.lock
-
+*mcp-chat.txt*
 # IDE
 .vscode/
 .idea/
