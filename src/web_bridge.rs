@@ -9,10 +9,24 @@ use serde_json::Value;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tower_http::services::ServeDir;
+use zbus::Connection;
+
+#[zbus::proxy(
+    interface = "org.dbusmcp.Orchestrator",
+    default_service = "org.dbusmcp.Orchestrator",
+    default_path = "/org/dbusmcp/Orchestrator"
+)]
+trait Orchestrator {
+    async fn spawn_agent(&self, agent_type: String) -> zbus::Result<String>;
+    async fn send_task(&self, agent_id: String, task_json: String) -> zbus::Result<String>;
+    async fn get_agent_status(&self, agent_id: String) -> zbus::Result<String>;
+    async fn list_agents(&self) -> zbus::Result<Vec<String>>;
+}
 
 #[derive(Clone)]
 struct AppState {
     mcp_status: Arc<RwLock<McpStatus>>,
+    orchestrator: Option<OrchestratorProxy<'static>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -39,6 +53,27 @@ struct ApiResponse<T> {
 }
 
 pub async fn run_web_server() -> Result<(), Box<dyn std::error::Error>> {
+    // Try to connect to orchestrator
+    let orchestrator = match Connection::session().await {
+        Ok(conn) => {
+            match OrchestratorProxy::new(&conn).await {
+                Ok(proxy) => {
+                    eprintln!("Web server connected to orchestrator");
+                    Some(proxy)
+                }
+                Err(e) => {
+                    eprintln!("Warning: Web server could not connect to orchestrator: {}", e);
+                    eprintln!("Agent management features will be unavailable");
+                    None
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("Warning: Could not connect to D-Bus session: {}", e);
+            None
+        }
+    };
+
     let state = AppState {
         mcp_status: Arc::new(RwLock::new(McpStatus {
             running: true,
@@ -46,6 +81,7 @@ pub async fn run_web_server() -> Result<(), Box<dyn std::error::Error>> {
             request_count: 0,
             active_agents: vec![],
         })),
+        orchestrator,
     };
 
     let app = Router::new()
@@ -58,6 +94,10 @@ pub async fn run_web_server() -> Result<(), Box<dyn std::error::Error>> {
         .route("/api/agents", post(api_spawn_agent))
         .route("/api/tools", get(api_list_tools))
         .route("/api/tools/:name", post(api_execute_tool))
+
+        // MCP Discovery endpoints
+        .route("/api/discovery/run", post(api_run_discovery))
+        .route("/api/discovery/services", get(api_list_services))
 
         // WebSocket
         .route("/ws/mcp", get(ws_mcp_handler))
@@ -81,7 +121,7 @@ async fn dashboard_handler() -> Html<&'static str> {
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Wayfire MCP Control Panel</title>
+    <title>D-Bus MCP Control Panel</title>
     <style>
         body {
             font-family: system-ui, -apple-system, sans-serif;
@@ -170,7 +210,7 @@ async fn dashboard_handler() -> Html<&'static str> {
     <div class="header">
         <h1>
             <span class="status-indicator"></span>
-            Wayfire MCP Control Panel
+            D-Bus MCP Control Panel
         </h1>
     </div>
 
@@ -201,6 +241,14 @@ async fn dashboard_handler() -> Html<&'static str> {
                 <p style="color: #94a3b8;">No agents running</p>
             </div>
             <button onclick="spawnAgent()">+ Spawn Agent</button>
+        </div>
+
+        <div class="card">
+            <h3>MCP Discovery</h3>
+            <div id="services-list">
+                <p style="color: #94a3b8;">No services discovered yet</p>
+            </div>
+            <button onclick="runDiscovery()">🔍 Discover D-Bus Services</button>
         </div>
     </div>
 
@@ -263,7 +311,7 @@ async fn dashboard_handler() -> Html<&'static str> {
         }
 
         async function spawnAgent() {
-            const type = prompt('Agent type:', 'dotfile');
+            const type = prompt('Agent type (executor, systemd, file, monitor, network):', 'executor');
             if (!type) return;
 
             const response = await fetch('/api/agents', {
@@ -273,7 +321,12 @@ async fn dashboard_handler() -> Html<&'static str> {
             });
 
             const result = await response.json();
-            addActivity(`Spawned agent: ${result.data.id}`);
+            if (result.success) {
+                addActivity(`Spawned agent: ${result.data.id}`);
+                fetchAgents();
+            } else {
+                addActivity(`Failed to spawn agent: ${result.error}`);
+            }
         }
 
         function addActivity(message) {
@@ -292,9 +345,55 @@ async fn dashboard_handler() -> Html<&'static str> {
             updateDashboard({type: 'status_update', ...data.data});
         }
 
+        // Fetch agents list
+        async function fetchAgents() {
+            const response = await fetch('/api/agents');
+            const data = await response.json();
+            if (data.success) {
+                updateAgentsList(data.data);
+            }
+        }
+
+        // Run MCP discovery
+        async function runDiscovery() {
+            addActivity('Running D-Bus discovery...');
+            const response = await fetch('/api/discovery/run', {method: 'POST'});
+            const result = await response.json();
+
+            if (result.success) {
+                addActivity('Discovery completed successfully');
+                fetchServices();
+            } else {
+                addActivity(`Discovery failed: ${result.error}`);
+            }
+        }
+
+        // Fetch discovered services
+        async function fetchServices() {
+            const response = await fetch('/api/discovery/services');
+            const data = await response.json();
+
+            if (data.success && data.data.length > 0) {
+                const list = document.getElementById('services-list');
+                list.innerHTML = data.data.map(service => `
+                    <div class="agent">
+                        <div>
+                            <strong>${service.name}</strong>
+                            <div style="font-size: 12px; color: #94a3b8;">MCP Server</div>
+                        </div>
+                        <span class="agent-status active">Ready</span>
+                    </div>
+                `).join('');
+            }
+        }
+
         connect();
         fetchStatus();
+        fetchAgents();
+        fetchServices();
         setInterval(fetchStatus, 5000);
+        setInterval(fetchAgents, 3000);
+        setInterval(fetchServices, 10000);
     </script>
 </body>
 </html>
@@ -311,12 +410,41 @@ async fn api_status(State(state): State<AppState>) -> Json<ApiResponse<McpStatus
 }
 
 async fn api_list_agents(State(state): State<AppState>) -> Json<ApiResponse<Vec<AgentInfo>>> {
-    let status = state.mcp_status.read().await;
-    Json(ApiResponse {
-        success: true,
-        data: Some(status.active_agents.clone()),
-        error: None,
-    })
+    match &state.orchestrator {
+        Some(orch) => {
+            match orch.list_agents().await {
+                Ok(agent_ids) => {
+                    // Convert agent IDs to AgentInfo structures
+                    let agents: Vec<AgentInfo> = agent_ids.iter().map(|id| {
+                        // Extract agent type from ID (format: "type-uuid")
+                        let agent_type = id.split('-').next().unwrap_or("unknown").to_string();
+                        AgentInfo {
+                            id: id.clone(),
+                            agent_type,
+                            status: "running".to_string(),
+                            task: None,
+                        }
+                    }).collect();
+
+                    Json(ApiResponse {
+                        success: true,
+                        data: Some(agents),
+                        error: None,
+                    })
+                }
+                Err(e) => Json(ApiResponse {
+                    success: false,
+                    data: None,
+                    error: Some(format!("Failed to list agents: {}", e)),
+                }),
+            }
+        }
+        None => Json(ApiResponse {
+            success: true,
+            data: Some(vec![]),
+            error: None,
+        }),
+    }
 }
 
 #[derive(Deserialize)]
@@ -328,31 +456,48 @@ async fn api_spawn_agent(
     State(state): State<AppState>,
     Json(req): Json<SpawnAgentRequest>,
 ) -> Json<ApiResponse<AgentInfo>> {
-    // TODO: Actually spawn agent via orchestrator
-    let agent = AgentInfo {
-        id: format!("{}-{}", req.agent_type, uuid::Uuid::new_v4().to_string()[..8].to_string()),
-        agent_type: req.agent_type,
-        status: "idle".to_string(),
-        task: None,
-    };
+    match &state.orchestrator {
+        Some(orch) => {
+            match orch.spawn_agent(req.agent_type.clone()).await {
+                Ok(agent_id) => {
+                    let agent = AgentInfo {
+                        id: agent_id.clone(),
+                        agent_type: req.agent_type,
+                        status: "spawning".to_string(),
+                        task: None,
+                    };
 
-    let mut status = state.mcp_status.write().await;
-    status.active_agents.push(agent.clone());
+                    let mut status = state.mcp_status.write().await;
+                    status.active_agents.push(agent.clone());
 
-    Json(ApiResponse {
-        success: true,
-        data: Some(agent),
-        error: None,
-    })
+                    Json(ApiResponse {
+                        success: true,
+                        data: Some(agent),
+                        error: None,
+                    })
+                }
+                Err(e) => Json(ApiResponse {
+                    success: false,
+                    data: None,
+                    error: Some(format!("Failed to spawn agent: {}", e)),
+                }),
+            }
+        }
+        None => Json(ApiResponse {
+            success: false,
+            data: None,
+            error: Some("Orchestrator not available".to_string()),
+        }),
+    }
 }
 
 async fn api_list_tools() -> Json<ApiResponse<Vec<String>>> {
     Json(ApiResponse {
         success: true,
         data: Some(vec![
-            "deploy_dotfiles".to_string(),
-            "apply_wayfire_config".to_string(),
-            "wayfire_ipc".to_string(),
+            "execute_command".to_string(),
+            "manage_systemd_service".to_string(),
+            "query_dbus_service".to_string(),
             "spawn_agent".to_string(),
             "list_agents".to_string(),
             "dbus_introspect".to_string(),
@@ -365,6 +510,80 @@ async fn api_execute_tool() -> Json<ApiResponse<Value>> {
     Json(ApiResponse {
         success: true,
         data: Some(serde_json::json!({"result": "Tool execution not yet implemented"})),
+        error: None,
+    })
+}
+
+// MCP Discovery handlers
+async fn api_run_discovery() -> Json<ApiResponse<Value>> {
+    // Run discovery binary
+    let output = tokio::process::Command::new("./target/debug/dbus-mcp-discovery")
+        .output()
+        .await;
+
+    match output {
+        Ok(output) if output.status.success() => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            Json(ApiResponse {
+                success: true,
+                data: Some(serde_json::json!({
+                    "message": "Discovery completed successfully",
+                    "output": stdout.to_string()
+                })),
+                error: None,
+            })
+        }
+        Ok(output) => {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            Json(ApiResponse {
+                success: false,
+                data: None,
+                error: Some(format!("Discovery failed: {}", stderr)),
+            })
+        }
+        Err(e) => {
+            Json(ApiResponse {
+                success: false,
+                data: None,
+                error: Some(format!("Failed to run discovery: {}", e)),
+            })
+        }
+    }
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ServiceInfo {
+    name: String,
+    method_count: usize,
+    config_path: Option<String>,
+}
+
+async fn api_list_services() -> Json<ApiResponse<Vec<ServiceInfo>>> {
+    // Check for generated MCP configs
+    let config_dir = std::path::Path::new("/tmp/mcp-servers");
+
+    let mut services = Vec::new();
+
+    if config_dir.exists() {
+        if let Ok(entries) = std::fs::read_dir(config_dir) {
+            for entry in entries.flatten() {
+                if let Some(name) = entry.file_name().to_str() {
+                    if name.ends_with(".json") {
+                        let service_name = name.trim_end_matches(".json").to_string();
+                        services.push(ServiceInfo {
+                            name: service_name,
+                            method_count: 0, // Would need to parse JSON to get this
+                            config_path: Some(entry.path().to_string_lossy().to_string()),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    Json(ApiResponse {
+        success: true,
+        data: Some(services),
         error: None,
     })
 }
